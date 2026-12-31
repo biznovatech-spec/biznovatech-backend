@@ -1,0 +1,987 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id           String   @id @default(uuid()) @db.Uuid
+  slug         String   @unique
+  name         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  users        User[]
+  roles        Role[]
+  missions     Mission[]
+  events       CalendarEvent[]
+  clients      Client[]
+  projects     Project[]
+  categories   FinancialCategory[]
+  income       Income[]
+  expenses     Expense[]
+  quotations   Quotation[]
+  documents    Document[]
+  applications ExternalApplication[]
+  audit        AuditLog[]
+  innovationSettings InnovationSettings?
+  innovationIdeas InnovationIdea[]
+  products Product[]
+  internalApplications InternalApplication[]
+  cityBuildings CityBuilding[]
+}
+
+model Role {
+  id          String       @id @default(uuid()) @db.Uuid
+  orgId       String       @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  key         String
+  name        String
+  permissions RolePermission[]
+  users       User[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([orgId, key])
+}
+
+model Permission {
+  key       String @id
+  roles     RolePermission[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RolePermission {
+  roleId        String @db.Uuid
+  permissionKey String
+  role          Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permissionKey], references: [key])
+  createdAt     DateTime @default(now())
+
+  @@id([roleId, permissionKey])
+}
+
+model User {
+  id           String       @id @default(uuid()) @db.Uuid
+  orgId        String       @db.Uuid
+  org          Organization @relation(fields: [orgId], references: [id])
+  roleId       String       @db.Uuid
+  role         Role         @relation(fields: [roleId], references: [id])
+  name         String
+  email        String       @unique
+  passwordHash String
+  active       Boolean      @default(true)
+  title        String       @default("")
+  sessions     Session[]
+  missions     Mission[]
+  events       CalendarEvent[]
+  invitations  CalendarParticipant[]
+  memberships  ProjectMember[]
+  tasks        ProjectTask[]
+  documents    Document[]
+  notifications Notification[]
+  audit        AuditLog[]
+  ideasCreated InnovationIdea[]
+  authoredIdeas IdeaAuthor[]
+  ideaEvaluations IdeaEvaluation[]
+  ideaVotes IdeaVote[]
+  ownedProducts Product[]
+  productMemberships ProductMember[]
+  roadmapAssignments ProductRoadmap[]
+  developmentTasks DevelopmentTask[]
+  productComments InnovationComment[]
+  qualityAssignments QualityRecord[]
+  deployments Deployment[]
+  internalApplications InternalApplication[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([orgId, active])
+}
+
+model Session {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshHash String
+  remember    Boolean
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, expiresAt])
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model Mission {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  assigneeId  String   @db.Uuid
+  assignee    User     @relation(fields: [assigneeId], references: [id])
+  title       String
+  description String   @default("")
+  dueOn       DateTime @db.Date
+  priority    Priority @default(NORMAL)
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  developmentTask DevelopmentTask?
+
+  @@index([orgId, assigneeId, dueOn])
+}
+
+enum EventType {
+  MEETING
+  DELIVERY
+  BLOCK
+}
+
+enum Recurrence {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+model CalendarEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  orgId        String   @db.Uuid
+  org          Organization @relation(fields: [orgId], references: [id])
+  ownerId      String   @db.Uuid
+  owner        User     @relation(fields: [ownerId], references: [id])
+  title        String
+  description  String   @default("")
+  startAt      DateTime @db.Timestamptz(3)
+  endAt        DateTime @db.Timestamptz(3)
+  type         EventType
+  shared       Boolean  @default(false)
+  recurrence   Recurrence @default(NONE)
+  repeatsUntil DateTime? @db.Date
+  participants CalendarParticipant[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  sprint Sprint?
+  deployment Deployment?
+
+  @@index([orgId, startAt])
+}
+
+model CalendarParticipant {
+  eventId   String @db.Uuid
+  userId    String @db.Uuid
+  event     CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@id([eventId, userId])
+  @@index([userId])
+}
+
+enum ClientType {
+  PERSON
+  COMPANY
+}
+
+model Client {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  type        ClientType
+  name        String
+  taxId       String
+  email       String   @default("")
+  phone       String   @default("")
+  address     String   @default("")
+  notes       String   @default("")
+  archivedAt  DateTime?
+  contacts    ClientContact[]
+  projects    Project[]
+  quotations  Quotation[]
+  documents   Document[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([orgId, taxId])
+  @@index([orgId, archivedAt, name])
+}
+
+model ClientContact {
+  id        String @id @default(uuid()) @db.Uuid
+  clientId  String @db.Uuid
+  client    Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name      String
+  email     String @default("")
+  phone     String @default("")
+  title     String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+}
+
+enum ProjectType {
+  INTERNAL
+  COLLABORATIVE
+}
+
+enum ProjectStatus {
+  PLANNED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+model Project {
+  id          String @id @default(uuid()) @db.Uuid
+  orgId       String @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  clientId    String @db.Uuid
+  client      Client @relation(fields: [clientId], references: [id])
+  name        String
+  description String @default("")
+  scope       String @default("")
+  type        ProjectType
+  status      ProjectStatus @default(PLANNED)
+  budget      Decimal @default(0) @db.Decimal(16, 2)
+  currency    String @default("PEN") @db.Char(3)
+  startOn     DateTime @db.Date
+  endOn       DateTime @db.Date
+  progress    Int @default(0)
+  members     ProjectMember[]
+  tasks       ProjectTask[]
+  deliverables Deliverable[]
+  income      Income[]
+  expenses    Expense[]
+  quotation   Quotation?
+  documents   Document[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId, status])
+  @@index([clientId])
+}
+
+model ProjectMember {
+  projectId String @db.Uuid
+  userId    String @db.Uuid
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id])
+  lead      Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+enum TaskStatus {
+  TODO
+  DOING
+  DONE
+}
+
+model ProjectTask {
+  id          String @id @default(uuid()) @db.Uuid
+  projectId   String @db.Uuid
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assigneeId  String? @db.Uuid
+  assignee    User? @relation(fields: [assigneeId], references: [id])
+  title       String
+  description String @default("")
+  status      TaskStatus @default(TODO)
+  dueOn       DateTime? @db.Date
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId, status])
+  @@index([assigneeId])
+}
+
+model Deliverable {
+  id          String @id @default(uuid()) @db.Uuid
+  projectId   String @db.Uuid
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String
+  description String @default("")
+  dueOn       DateTime @db.Date
+  deliveredAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId, dueOn])
+}
+
+enum FinanceKind {
+  INCOME
+  EXPENSE
+}
+
+model FinancialCategory {
+  id        String @id @default(uuid()) @db.Uuid
+  orgId     String @db.Uuid
+  org       Organization @relation(fields: [orgId], references: [id])
+  name      String
+  kind      FinanceKind
+  income    Income[]
+  expenses  Expense[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([orgId, kind, name])
+}
+
+model Income {
+  id          String @id @default(uuid()) @db.Uuid
+  orgId       String @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  projectId   String? @db.Uuid
+  project     Project? @relation(fields: [projectId], references: [id])
+  categoryId  String @db.Uuid
+  category    FinancialCategory @relation(fields: [categoryId], references: [id])
+  description String
+  amount      Decimal @db.Decimal(16, 2)
+  currency    String @default("PEN") @db.Char(3)
+  bookedOn    DateTime @db.Date
+  dueOn       DateTime @db.Date
+  settledOn   DateTime? @db.Date
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId, bookedOn])
+  @@index([orgId, projectId])
+}
+
+model Expense {
+  id          String @id @default(uuid()) @db.Uuid
+  orgId       String @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  projectId   String? @db.Uuid
+  project     Project? @relation(fields: [projectId], references: [id])
+  categoryId  String @db.Uuid
+  category    FinancialCategory @relation(fields: [categoryId], references: [id])
+  description String
+  amount      Decimal @db.Decimal(16, 2)
+  currency    String @default("PEN") @db.Char(3)
+  bookedOn    DateTime @db.Date
+  dueOn       DateTime @db.Date
+  settledOn   DateTime? @db.Date
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId, bookedOn])
+  @@index([orgId, projectId])
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+}
+
+model Quotation {
+  id          String @id @default(uuid()) @db.Uuid
+  orgId       String @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  clientId    String @db.Uuid
+  client      Client @relation(fields: [clientId], references: [id])
+  projectId   String? @unique @db.Uuid
+  project     Project? @relation(fields: [projectId], references: [id])
+  title       String
+  notes       String @default("")
+  status      QuotationStatus @default(DRAFT)
+  currency    String @default("PEN") @db.Char(3)
+  discountPct Decimal @default(0) @db.Decimal(5, 2)
+  taxPct      Decimal @default(0) @db.Decimal(5, 2)
+  validUntil  DateTime @db.Date
+  items       QuotationItem[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId, status])
+  @@index([clientId])
+}
+
+model QuotationItem {
+  id          String @id @default(uuid()) @db.Uuid
+  quotationId String @db.Uuid
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  position    Int
+  description String
+  quantity    Decimal @db.Decimal(10, 2)
+  unitPrice   Decimal @db.Decimal(13, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([quotationId, position])
+}
+
+enum DocumentKind {
+  CONTRACT
+  PROPOSAL
+  AGREEMENT
+  DELIVERABLE
+  CORPORATE
+}
+
+model Document {
+  id          String @id @default(uuid()) @db.Uuid
+  orgId       String @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  clientId    String? @db.Uuid
+  client      Client? @relation(fields: [clientId], references: [id])
+  projectId   String? @db.Uuid
+  project     Project? @relation(fields: [projectId], references: [id])
+  uploaderId  String @db.Uuid
+  uploader    User @relation(fields: [uploaderId], references: [id])
+  title       String
+  kind        DocumentKind
+  filename    String
+  storageKey  String @unique
+  mime        String
+  size        Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  innovationResource InnovationResource?
+
+  @@index([orgId, kind])
+  @@index([clientId])
+  @@index([projectId])
+}
+
+model ExternalApplication {
+  id          String @id @default(uuid()) @db.Uuid
+  orgId       String @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  key         String
+  name        String
+  url         String?
+  icon        String @default("graduation")
+  active      Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([orgId, key])
+}
+
+model Notification {
+  id        String @id @default(uuid()) @db.Uuid
+  userId    String @db.Uuid
+  user      User @relation(fields: [userId], references: [id])
+  text      String
+  dedupeKey String? @unique
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, readAt, createdAt])
+}
+
+enum IdeaStatus {
+  DRAFT
+  PROPOSED
+  EVALUATION
+  CHANGES
+  APPROVED
+  POSTPONED
+  REJECTED
+  CONVERTED
+}
+
+enum IdeaDecision {
+  APPROVE
+  REJECT
+  CHANGES
+  POSTPONE
+}
+
+model InnovationSettings {
+  orgId     String @id @db.Uuid
+  org       Organization @relation(fields: [orgId], references: [id])
+  criteria  Json
+  approvals Int?
+  updatedAt DateTime @updatedAt
+}
+
+model InnovationIdea {
+  id          String @id @default(uuid()) @db.Uuid
+  orgId       String @db.Uuid
+  org         Organization @relation(fields: [orgId], references: [id])
+  creatorId   String @db.Uuid
+  creator     User @relation(fields: [creatorId], references: [id])
+  name        String
+  category    String
+  description String
+  brief       Json
+  status      IdeaStatus @default(DRAFT)
+  round       Int @default(0)
+  criteria    Json?
+  approvals   Int?
+  authors     IdeaAuthor[]
+  evaluations IdeaEvaluation[]
+  votes       IdeaVote[]
+  product     Product?
+  resources   InnovationResource[]
+  comments    InnovationComment[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId, status])
+}
+
+model IdeaAuthor {
+  ideaId String @db.Uuid
+  userId String @db.Uuid
+  idea InnovationIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+  @@id([ideaId, userId])
+  @@index([userId])
+}
+
+model IdeaEvaluation {
+  id String @id @default(uuid()) @db.Uuid
+  ideaId String @db.Uuid
+  userId String @db.Uuid
+  idea InnovationIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+  round Int
+  scores Json
+  weightedScore Decimal @db.Decimal(4, 2)
+  comment String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([ideaId, userId, round])
+}
+
+model IdeaVote {
+  id String @id @default(uuid()) @db.Uuid
+  ideaId String @db.Uuid
+  userId String @db.Uuid
+  idea InnovationIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+  round Int
+  decision IdeaDecision
+  comment String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([ideaId, userId, round])
+}
+
+enum ProductType {
+  COMMERCIAL
+  INTERNAL
+  EXPERIMENTAL
+}
+
+enum ProductStatus {
+  PLANNING
+  DEVELOPMENT
+  TESTING
+  DEPLOYED
+  MAINTENANCE
+  PAUSED
+  RETIRED
+}
+
+model Product {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  org Organization @relation(fields: [orgId], references: [id])
+  ideaId String? @unique @db.Uuid
+  idea InnovationIdea? @relation(fields: [ideaId], references: [id])
+  ownerId String @db.Uuid
+  owner User @relation(fields: [ownerId], references: [id])
+  name String
+  description String
+  logoUrl String?
+  objectives String @default("")
+  scope String @default("")
+  audience String @default("")
+  type ProductType
+  internalUse Boolean @default(false)
+  status ProductStatus @default(PLANNING)
+  startOn DateTime @db.Date
+  launchOn DateTime @db.Date
+  technology String[] @default([])
+  repositories String[] @default([])
+  url String?
+  deployedOn DateTime? @db.Date
+  members ProductMember[]
+  businessModels BusinessModel[]
+  budgets ProductBudget[]
+  metrics ProductMetric[]
+  roadmap ProductRoadmap[]
+  columns ProductColumn[]
+  tasks DevelopmentTask[]
+  sprints Sprint[]
+  quality QualityRecord[]
+  releases Release[]
+  application InternalApplication?
+  resources InnovationResource[]
+  comments InnovationComment[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([orgId, status, type])
+}
+
+model ProductMember {
+  productId String @db.Uuid
+  userId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+  @@id([productId, userId])
+  @@index([userId])
+}
+
+model BusinessModel {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name String
+  description String @default("")
+  @@unique([productId, name])
+}
+
+model ProductBudget {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category String
+  amount Decimal @db.Decimal(16, 2)
+  currency String @db.Char(3)
+  recordedOn DateTime @db.Date
+  actual Boolean @default(false)
+  notes String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([productId, recordedOn])
+}
+
+enum MetricSource {
+  MANUAL
+  INTEGRATION
+}
+
+model ProductMetric {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  month DateTime @db.Date
+  source MetricSource @default(MANUAL)
+  currency String @db.Char(3)
+  registered Int?
+  active Int?
+  revenue Decimal? @db.Decimal(16, 2)
+  expense Decimal? @db.Decimal(16, 2)
+  recurring Decimal? @db.Decimal(16, 2)
+  custom Json
+  note String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([productId, month])
+  @@index([month])
+}
+
+model ProductRoadmap {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  title String
+  milestone String @default("")
+  startOn DateTime? @db.Date
+  endOn DateTime? @db.Date
+  assigneeId String? @db.Uuid
+  assignee User? @relation(fields: [assigneeId], references: [id])
+  position Int
+  done Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([productId, position])
+}
+
+model ProductColumn {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  title String
+  position Int
+  terminal Boolean @default(false)
+  tasks DevelopmentTask[]
+  @@index([productId, position])
+}
+
+enum SprintStatus {
+  PLANNED
+  ACTIVE
+  CLOSED
+}
+
+model Sprint {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name String
+  goal String
+  startOn DateTime @db.Date
+  endOn DateTime @db.Date
+  capacity Int
+  status SprintStatus @default(PLANNED)
+  review String @default("")
+  retrospective String @default("")
+  eventId String? @unique @db.Uuid
+  event CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  completedPoints Int?
+  tasks DevelopmentTask[]
+  snapshots SprintSnapshot[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([productId, startOn])
+}
+
+model SprintSnapshot {
+  sprintId String @db.Uuid
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+  day DateTime @db.Date
+  total Int
+  remaining Int
+  @@id([sprintId, day])
+}
+
+enum BacklogKind {
+  EPIC
+  STORY
+  FEATURE
+  TASK
+  BUG
+  IMPROVEMENT
+}
+
+model DevelopmentTask {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  columnId String @db.Uuid
+  column ProductColumn @relation(fields: [columnId], references: [id])
+  sprintId String? @db.Uuid
+  sprint Sprint? @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  parentId String? @db.Uuid
+  parent DevelopmentTask? @relation("EpicTasks", fields: [parentId], references: [id], onDelete: SetNull)
+  children DevelopmentTask[] @relation("EpicTasks")
+  dependencies String[] @default([]) @db.Uuid
+  assigneeId String? @db.Uuid
+  assignee User? @relation(fields: [assigneeId], references: [id])
+  missionId String? @unique @db.Uuid
+  mission Mission? @relation(fields: [missionId], references: [id], onDelete: SetNull)
+  title String
+  description String @default("")
+  acceptance String @default("")
+  kind BacklogKind
+  priority Priority
+  points Int @default(0)
+  progress Int @default(0)
+  tags String[] @default([])
+  dueOn DateTime? @db.Date
+  completedAt DateTime?
+  comments InnovationComment[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([productId, columnId])
+  @@index([sprintId])
+  @@index([assigneeId, dueOn])
+}
+
+enum QualityKind {
+  TEST
+  BUG
+  CHECK
+  INCIDENT
+  REQUEST
+  DEBT
+}
+
+enum QualityStatus {
+  OPEN
+  DOING
+  PASSED
+  FAILED
+  RESOLVED
+}
+
+model QualityRecord {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  assigneeId String? @db.Uuid
+  assignee User? @relation(fields: [assigneeId], references: [id])
+  kind QualityKind
+  status QualityStatus
+  severity Priority
+  title String
+  description String @default("")
+  evidence String @default("")
+  dueOn DateTime? @db.Date
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([productId, kind, status])
+}
+
+model Release {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  version String
+  releaseOn DateTime @db.Date
+  changes String
+  deployments Deployment[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([productId, version])
+}
+
+enum DeploymentEnvironment {
+  TEST
+  STAGING
+  PRODUCTION
+}
+
+enum DeploymentStatus {
+  PLANNED
+  SUCCESS
+  FAILED
+  ROLLED_BACK
+}
+
+model Deployment {
+  id String @id @default(uuid()) @db.Uuid
+  releaseId String @db.Uuid
+  release Release @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  ownerId String @db.Uuid
+  owner User @relation(fields: [ownerId], references: [id])
+  eventId String? @unique @db.Uuid
+  event CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  environment DeploymentEnvironment
+  status DeploymentStatus
+  deployedOn DateTime @db.Date
+  productionUrl String?
+  testUrl String?
+  notes String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([releaseId, deployedOn])
+}
+
+enum AppArchitecture {
+  CORPORATE
+  TECH_TOWER
+  OPERATIONS
+  LABORATORY
+  STORAGE
+  MODULAR
+}
+
+enum InternalAppStatus {
+  DRAFT
+  ACTIVE
+  DISABLED
+  RETIRED
+}
+
+model InternalApplication {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  org Organization @relation(fields: [orgId], references: [id])
+  ownerId String @db.Uuid
+  owner User @relation(fields: [ownerId], references: [id])
+  productId String? @unique @db.Uuid
+  product Product? @relation(fields: [productId], references: [id])
+  name String
+  category String
+  description String @default("")
+  logoUrl String?
+  url String?
+  status InternalAppStatus @default(DRAFT)
+  roleKeys String[] @default([])
+  sortOrder Int @default(0)
+  architecture AppArchitecture @default(CORPORATE)
+  showInCity Boolean @default(false)
+  building CityBuilding?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([orgId, status, sortOrder])
+}
+
+model CityBuilding {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  org Organization @relation(fields: [orgId], references: [id])
+  applicationId String @unique @db.Uuid
+  application InternalApplication @relation(fields: [applicationId], references: [id])
+  slot Int
+  positionX Float
+  positionZ Float
+  createdAt DateTime @default(now())
+  @@unique([orgId, slot])
+}
+
+model InnovationResource {
+  id String @id @default(uuid()) @db.Uuid
+  ideaId String? @db.Uuid
+  idea InnovationIdea? @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  productId String? @db.Uuid
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  documentId String? @unique @db.Uuid
+  document Document? @relation(fields: [documentId], references: [id])
+  title String
+  kind String
+  content String @default("")
+  url String?
+  createdAt DateTime @default(now())
+  @@index([ideaId])
+  @@index([productId])
+}
+
+model InnovationComment {
+  id String @id @default(uuid()) @db.Uuid
+  ideaId String? @db.Uuid
+  idea InnovationIdea? @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  productId String? @db.Uuid
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  taskId String? @db.Uuid
+  task DevelopmentTask? @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId String @db.Uuid
+  author User @relation(fields: [authorId], references: [id])
+  body String
+  createdAt DateTime @default(now())
+  @@index([ideaId, createdAt])
+  @@index([productId, createdAt])
+  @@index([taskId, createdAt])
+}
+
+model AuditLog {
+  id        String @id @default(uuid()) @db.Uuid
+  orgId     String @db.Uuid
+  org       Organization @relation(fields: [orgId], references: [id])
+  actorId   String @db.Uuid
+  actor     User @relation(fields: [actorId], references: [id])
+  entity    String
+  recordId  String
+  action    String
+  label     String
+  changes   Json?
+  createdAt DateTime @default(now())
+
+  @@index([orgId, createdAt])
+  @@index([orgId, entity, recordId, createdAt])
+}
