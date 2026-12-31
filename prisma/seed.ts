@@ -2,7 +2,7 @@ import 'dotenv/config'
 import { PrismaClient } from '@prisma/client'
 import { DateTime } from 'luxon'
 import { hashPassword } from '../src/auth/password'
-import { permissions, roleDefaults } from '../src/roles/permissions'
+import { ensureOrganization } from './organization'
 
 const db = new PrismaClient()
 const samples = [
@@ -16,30 +16,18 @@ async function seed() {
   if (process.env.NODE_ENV === 'production') throw new Error('La siembra de demostración requiere un entorno local.')
   const now = DateTime.now().setZone('America/Lima')
   const day = (offset: number) => new Date(now.plus({ days: offset }).toISODate()!)
-  const org = await db.organization.upsert({
-    where: { slug: 'm3-biznovatech' }, update: {}, create: { slug: 'm3-biznovatech', name: 'M3 Biznovatech' },
-  })
-  await db.permission.createMany({ data: permissions.map((key) => ({ key })), skipDuplicates: true })
-  for (const template of roleDefaults) {
-    const role = await db.role.upsert({
-      where: { orgId_key: { orgId: org.id, key: template.key } }, update: {},
-      create: { orgId: org.id, key: template.key, name: template.name, permissions: {
-        create: template.permissions.map((permissionKey) => ({ permissionKey })),
-      } },
-    })
-    if (template.key !== 'PARTNER') continue
-    for (const [index, sample] of samples.entries()) {
-      const existing = await db.user.findUnique({ where: { email: sample.email } })
-      if (existing) continue
-      const { name, email, password, title, missions } = sample
-      await db.user.create({ data: {
-        orgId: org.id, roleId: role.id, name, email, title, passwordHash: await hashPassword(password),
-        missions: { create: missions.map((title, i) => ({
-          orgId: org.id, title, dueOn: day(0), priority: i === 1 ? 'HIGH' : 'NORMAL',
-          completedAt: index === 0 && i === 0 ? new Date() : null,
-        })) },
-      } })
-    }
+  const { org, partner } = await ensureOrganization(db)
+  for (const [index, sample] of samples.entries()) {
+    const existing = await db.user.findUnique({ where: { email: sample.email } })
+    if (existing) continue
+    const { name, email, password, title, missions } = sample
+    await db.user.create({ data: {
+      orgId: org.id, roleId: partner.id, name, email, title, passwordHash: await hashPassword(password),
+      missions: { create: missions.map((title, i) => ({
+        orgId: org.id, title, dueOn: day(0), priority: i === 1 ? 'HIGH' : 'NORMAL',
+        completedAt: index === 0 && i === 0 ? new Date() : null,
+      })) },
+    } })
   }
   const actor = await db.user.findFirstOrThrow({ where: { orgId: org.id, email: samples[0].email } })
   const client = await db.client.upsert({

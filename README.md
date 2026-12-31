@@ -79,6 +79,16 @@ Se crean solo con `SEED_DEMO=true`. Son ficticias y no deben usarse fuera del en
 | `camila@biznovatech.com` | `M3Demo-Camila` |
 | `diego@biznovatech.com` | `M3Demo-Diego` |
 
+## Primer usuario en producción
+
+Una base nueva no tiene cuentas. Después de desplegar, abre una terminal interactiva en el contenedor de la API y ejecuta:
+
+```bash
+npm run user:first
+```
+
+Pide nombre, correo y contraseña, y crea la organización, los roles y una cuenta de socio. No funciona si ya existe algún usuario; los demás se crean desde Equipo en la aplicación.
+
 ## Comandos
 
 | Comando | Acción |
@@ -88,6 +98,7 @@ Se crean solo con `SEED_DEMO=true`. Son ficticias y no deben usarse fuera del en
 | `npm start` | Ejecuta la versión compilada |
 | `npm run migrate` | Aplica las migraciones |
 | `npm run seed` | Carga los datos de demostración |
+| `npm run user:first` | Crea la primera cuenta de socio en una base sin usuarios |
 | `npm test` | Ejecuta las pruebas unitarias |
 | `npm run test:integration` | Ejecuta las pruebas de integración |
 

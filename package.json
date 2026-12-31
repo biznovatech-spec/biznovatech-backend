@@ -9,6 +9,7 @@
     "start": "node dist/src/main.js",
     "migrate": "prisma migrate deploy",
     "seed": "tsx prisma/seed.ts",
+    "user:first": "tsx prisma/create-first-user.ts",
     "test": "tsx --test test/unit.test.ts",
     "test:integration": "tsx --test test/integration.test.ts"
   },
