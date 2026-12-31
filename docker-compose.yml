@@ -1,0 +1,46 @@
+name: biznovatech-backend
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: m3_workspace
+      POSTGRES_USER: m3
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-m3_local_development}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m3 -d m3_workspace"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - database:/var/lib/postgresql/data
+
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: 3001
+      DATABASE_URL: postgresql://m3:${POSTGRES_PASSWORD:-m3_local_development}@db:5432/m3_workspace?schema=public
+      APP_ORIGINS: ${APP_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      UPLOAD_DIR: /app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - documents:/app/storage
+
+volumes:
+  database:
+  documents:
